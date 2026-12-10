@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabBook · 实验室共享设备预约</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --card: #ffffff;
+    --line: #e5e9f2;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --brand: #4f46e5;
+    --brand-soft: #eef2ff;
+    --mine: #2563eb;
+    --taken: #94a3b8;
+    --pending: #f59e0b;
+    --ok: #059669;
+    --danger: #dc2626;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 14px; line-height: 1.55;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+    background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: .3px; }
+  .logo .mark {
+    width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; font-size: 15px;
+  }
+  .logo small { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 2px; }
+  .userbox { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 13px;
+  }
+  .credit {
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;
+  }
+  .credit.low { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+  button {
+    font-family: inherit; font-size: 13px; cursor: pointer; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--text); padding: 7px 14px;
+    transition: .15s;
+  }
+  button:hover { border-color: #c7cddb; background: #fafbff; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #4338ca; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  button.mini { padding: 4px 10px; font-size: 12px; }
+  button.danger { color: var(--danger); border-color: #fecaca; background: #fff; }
+  button.danger:hover { background: #fef2f2; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  #statsBar {
+    display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 24px 0;
+  }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 10px 16px; min-width: 132px; box-shadow: var(--shadow);
+  }
+  .stat b { display: block; font-size: 19px; letter-spacing: -.3px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+
+  main {
+    display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 16px;
+    padding: 16px 24px;
+  }
+  .panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .panel-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+  }
+  .panel-head h2 { margin: 0; font-size: 14px; font-weight: 700; }
+  .panel-head .sub { color: var(--muted); font-size: 12px; }
+
+  #equipmentList { padding: 8px; max-height: calc(100vh - 320px); overflow: auto; }
+  .eq {
+    padding: 11px 12px; border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+  }
+  .eq + .eq { margin-top: 4px; }
+  .eq:hover { background: #f8fafc; }
+  .eq.active { background: var(--brand-soft); border-color: #c7d2fe; }
+  .eq .row1 { display: flex; align-items: center; gap: 8px; }
+  .eq .name { font-weight: 600; }
+  .eq .code { color: var(--muted); font-size: 12px; }
+  .eq .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .tag {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px;
+    background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0;
+  }
+  .tag.warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .tag.bad { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+  .tag.good { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+
+  .schedule-body { padding: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .toolbar .grow { margin-left: auto; color: var(--muted); font-size: 12px; }
+  input[type="date"] {
+    font-family: inherit; font-size: 13px; padding: 6px 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text);
+  }
+
+  .timeline { overflow-x: auto; padding-bottom: 6px; }
+  .tl-inner { min-width: 760px; }
+  .ticks { display: flex; margin-left: 0; }
+  .ticks div {
+    width: var(--cw, 40px); flex: 0 0 var(--cw, 40px); font-size: 11px; color: var(--muted);
+  }
+  .grid { display: flex; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .cell {
+    width: var(--cw, 40px); flex: 0 0 var(--cw, 40px); height: 54px;
+    background: #fff; border-right: 1px solid #f1f5f9; position: relative; cursor: pointer;
+  }
+  .cell.hour { border-left: 1px solid #e2e8f0; }
+  .cell.free:hover { background: #eef2ff; }
+  .cell.taken { background: repeating-linear-gradient(135deg, #eef1f6, #eef1f6 6px, #e6eaf2 6px, #e6eaf2 12px); cursor: not-allowed; }
+  .cell.pending { background: #fef3c7; cursor: not-allowed; }
+  .cell.mine { background: #dbeafe; cursor: pointer; }
+  .cell.selected { background: #4f46e5 !important; }
+  .cell .dot {
+    position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+    width: 5px; height: 5px; border-radius: 50%; background: #cbd5e1;
+  }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  .bookform { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .bookform .chosen {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .chosen .range {
+    font-weight: 700; font-size: 15px; padding: 4px 12px; border-radius: 8px;
+    background: var(--brand-soft); color: var(--brand);
+  }
+  .chosen input[type="text"] {
+    font-family: inherit; font-size: 13px; padding: 8px 12px; min-width: 240px;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .hint { color: var(--muted); font-size: 12px; }
+
+  #myPanel, #adminPanel { margin: 0 24px 20px; }
+  .booking {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  .booking:last-child { border-bottom: none; }
+  .booking .when { font-weight: 600; min-width: 150px; }
+  .booking .what { min-width: 180px; }
+  .booking .what small { display: block; color: var(--muted); }
+  .booking .purpose { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+  .badge.PENDING { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .badge.APPROVED { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .badge.CHECKED_IN { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+  .badge.COMPLETED { background: #f8fafc; color: #475569; border-color: #e2e8f0; }
+  .badge.CANCELED { background: #f8fafc; color: #94a3b8; border-color: #e2e8f0; }
+  .badge.REJECTED { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+  .badge.NO_SHOW { background: #fef2f2; color: #991b1b; border-color: #fca5a5; }
+  .empty { padding: 24px; text-align: center; color: var(--muted); }
+
+  #loginMask {
+    position: fixed; inset: 0; background: rgba(15,23,42,.45); backdrop-filter: blur(3px);
+    display: grid; place-items: center; z-index: 50;
+  }
+  .login-card {
+    width: 360px; background: #fff; border-radius: 16px; padding: 26px;
+    box-shadow: 0 24px 60px rgba(15,23,42,.25);
+  }
+  .login-card h1 { margin: 0 0 4px; font-size: 19px; }
+  .login-card p { margin: 0 0 18px; color: var(--muted); font-size: 12px; }
+  .login-card label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .login-card input {
+    width: 100%; padding: 9px 12px; font-family: inherit; font-size: 14px;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .login-card button { width: 100%; margin-top: 16px; padding: 10px; font-size: 14px; }
+  .accounts { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .accounts code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; color: #334155; }
+
+  #logPanel {
+    position: fixed; right: 16px; bottom: 16px; width: 420px; max-height: 220px; overflow: auto;
+    background: #0f172a; color: #cbd5e1; border-radius: 10px; font: 12px/1.6 Consolas, monospace;
+    padding: 10px 12px; box-shadow: 0 18px 40px rgba(15,23,42,.35);
+  }
+  #logPanel .ok { color: #6ee7b7; }
+  #logPanel .err { color: #fca5a5; }
+  #logPanel .dim { color: #64748b; }
+
+  #toast {
+    position: fixed; left: 50%; top: 18px; transform: translateX(-50%) translateY(-12px);
+    background: #111827; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: .22s; z-index: 60; max-width: 70vw;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.bad { background: #b91c1c; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; padding: 12px; }
+    #myPanel, #adminPanel { margin: 0 12px 16px; }
+    #statsBar { padding: 12px 12px 0; }
+    header { padding: 12px 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span class="mark">L</span>LabBook <small>实验室共享设备预约</small></div>
+  <div class="userbox" id="userbox" style="display:none">
+    <span class="avatar" id="avatar">?</span>
+    <span id="who" style="font-weight:600"></span>
+    <span class="credit" id="creditBadge">信用分 --</span>
+    <button class="ghost mini" id="btnReload">刷新</button>
+    <button class="ghost mini" id="btnLogout">退出</button>
+  </div>
+</header>
+
+<div id="statsBar"></div>
+
+<main>
+  <aside class="panel">
+    <div class="panel-head">
+      <h2>共享设备</h2>
+      <span class="sub" id="eqCount"></span>
+    </div>
+    <div id="equipmentList"></div>
+  </aside>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 id="scheduleTitle">排期</h2>
+      <span class="sub" id="scheduleSub">选择左侧设备查看可约时段</span>
+    </div>
+    <div class="schedule-body">
+      <div class="toolbar">
+        <input type="date" id="datePicker">
+        <button class="mini" id="btnToday">今天</button>
+        <button class="mini" id="btnTomorrow">明天</button>
+        <span class="grow" id="usageText"></span>
+      </div>
+      <div class="timeline">
+        <div class="tl-inner">
+          <div class="ticks" id="ticks"></div>
+          <div class="grid" id="grid"></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#fff;border:1px solid #e2e8f0"></i>空闲（点击选择）</span>
+        <span><i style="background:#dbeafe"></i>我的预约</span>
+        <span><i style="background:#e6eaf2"></i>他人已约</span>
+        <span><i style="background:#fef3c7"></i>待审批</span>
+        <span><i style="background:#4f46e5"></i>当前选择</span>
+      </div>
+
+      <form class="bookform" id="bookForm">
+        <div class="chosen">
+          <span class="range" id="chosenRange">未选择时段</span>
+          <input type="text" id="purpose" placeholder="实验用途，例如：细胞荧光成像，需要 1 小时" maxlength="200">
+          <button type="submit" class="primary" id="btnBook" disabled>提交预约</button>
+        </div>
+        <div class="hint" id="bookHint">提示：点击一个格子作为开始，再点后面的格子确定结束；单次最长 4 小时。</div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<section class="panel" id="myPanel">
+  <div class="panel-head">
+    <h2>我的预约</h2>
+    <span class="sub" id="mySub"></span>
+  </div>
+  <div id="myList"><div class="empty">登录后显示</div></div>
+</section>
+
+<section class="panel" id="adminPanel" style="display:none">
+  <div class="panel-head">
+    <h2>待审批队列</h2>
+    <span class="sub">贵重设备提交后需要管理员放行</span>
+  </div>
+  <div id="pendingList"><div class="empty">暂无待审批</div></div>
+  <div class="panel-head" style="border-top:1px solid var(--line)">
+    <h2>设备维护</h2>
+    <span class="sub">冻结后不接受新预约</span>
+  </div>
+  <div id="adminEquipList"></div>
+</section>
+
+<div id="loginMask">
+  <form class="login-card" id="loginForm">
+    <h1>登录 LabBook</h1>
+    <p>高校实验室共享设备预约系统</p>
+    <label>账号</label>
+    <input id="username" value="alice" autocomplete="username">
+    <label>密码</label>
+    <input id="password" type="password" value="123456" autocomplete="current-password">
+    <button class="primary" type="submit">登录</button>
+    <div class="accounts">
+      演示账号：<code>alice / 123456</code>（学生）<br>
+      <code>bob / 123456</code>（学生）<br>
+      <code>admin / admin123</code>（管理员，可审批与冻结设备）
+    </div>
+  </form>
+</div>
+
+<div id="logPanel"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+const API = "";
+const state = {
+  token: localStorage.getItem("lab_token") || "",
+  me: null,
+  equipments: [],
+  selectedEquipmentId: null,
+  date: "",
+  schedule: null,
+  selStart: null,
+  selEnd: null,
+  pending: [],
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;");
+
+function pad(n) { return String(n).padStart(2, "0"); }
+function isoDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function isoDateTime(d) {
+  return isoDate(d) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":00";
+}
+function hhmm(s) {
+  const t = String(s);
+  const i = t.indexOf("T");
+  return i >= 0 ? t.slice(i + 1, i + 6) : t;
+}
+function toast(msg, bad) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.className = "show" + (bad ? " bad" : "");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = ""; }, 2600);
+}
+function logLine(html) {
+  const box = $("logPanel");
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  box.appendChild(div);
+  while (box.childElementCount > 60) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function api(method, path, body) {
+  const t0 = performance.now();
+  const headers = { "Accept": "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (state.token) headers["Authorization"] = "Bearer " + state.token;
+
+  let res, payload = null, text = "";
+  try {
+    res = await fetch(API + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    text = await res.text();
+    try { payload = text ? JSON.parse(text) : null; } catch (e) { payload = null; }
+  } catch (e) {
+    logLine('<span class="err">✗ ' + esc(method) + " " + esc(path) + " 网络错误</span>");
+    throw e;
+  }
+
+  const ms = Math.round(performance.now() - t0);
+  const cls = res.ok ? "ok" : "err";
+  logLine('<span class="' + cls + '">' + res.status + "</span> " + esc(method) + " " +
+    esc(path) + ' <span class="dim">' + ms + "ms</span>");
+
+  if (!res.ok) {
+    const msg = (payload && payload.message) || ("HTTP " + res.status);
+    throw new Error(msg);
+  }
+  return payload ? payload.data : null;
+}
+
+// ───────────── 登录 ─────────────
+async function doLogin(username, password) {
+  const data = await api("POST", "/api/auth/login", { username, password });
+  state.token = data.token;
+  localStorage.setItem("lab_token", data.token);
+  state.me = data;
+  $("loginMask").style.display = "none";
+  renderUser();
+  await boot();
+  toast("欢迎回来，" + data.displayName);
+}
+
+function renderUser() {
+  if (!state.me) return;
+  $("userbox").style.display = "flex";
+  $("avatar").textContent = (state.me.displayName || "?").slice(0, 1);
+  $("who").textContent = state.me.displayName + (state.me.role === "ADMIN" ? " · 管理员" : "");
+  const c = state.me.creditScore;
+  const badge = $("creditBadge");
+  badge.textContent = "信用分 " + c;
+  badge.className = "credit" + (c < 60 ? " low" : "");
+  $("adminPanel").style.display = state.me.role === "ADMIN" ? "" : "none";
+}
+
+// ───────────── 数据加载 ─────────────
+async function loadEquipments() {
+  const list = await api("GET", "/api/equipments");
+  state.equipments = list;
+  $("eqCount").textContent = "共 " + list.length + " 台";
+  renderEquipments();
+}
+
+function renderEquipments() {
+  const box = $("equipmentList");
+  box.innerHTML = state.equipments.map((e) => {
+    const active = e.id === state.selectedEquipmentId ? " active" : "";
+    const frozen = e.status === "FROZEN";
+    const tag = frozen
+      ? '<span class="tag bad">维护中</span>'
+      : (e.requiresApproval ? '<span class="tag warn">需审批</span>' : '<span class="tag good">即约即用</span>');
+    return '<div class="eq' + active + '" data-id="' + e.id + '">' +
+      '<div class="row1"><span class="name">' + esc(e.name) + '</span>' + tag + '</div>' +
+      '<div class="meta">' + esc(e.code) + " · " + esc(e.category) + " · " + esc(e.model) + '</div>' +
+      '<div class="meta">' + esc(e.location) + '</div>' +
+      '</div>';
+  }).join("");
+
+  box.querySelectorAll(".eq").forEach((el) => {
+    el.addEventListener("click", () => selectEquipment(Number(el.dataset.id)));
+  });
+}
+
+async function selectEquipment(id) {
+  state.selectedEquipmentId = id;
+  state.selStart = null;
+  state.selEnd = null;
+  renderEquipments();
+  await loadSchedule();
+}
+
+async function loadSchedule() {
+  if (!state.selectedEquipmentId) return;
+  const q = "/api/bookings/schedule?equipmentId=" + state.selectedEquipmentId + "&date=" + state.date;
+  const s = await api("GET", q);
+  state.schedule = s;
+  renderSchedule();
+}
+
+function renderSchedule() {
+  const s = state.schedule;
+  if (!s) return;
+  $("scheduleTitle").textContent = s.equipmentName;
+  $("scheduleSub").textContent = s.equipmentCode + (s.frozen ? " · 维护中（暂不可预约）" : "");
+  $("datePicker").value = s.date;
+
+  const occupied = s.slots.filter((c) => c.state !== "FREE").length;
+  $("usageText").textContent = "已约 " + occupied + " / " + s.slots.length + " 格";
+
+  const ticks = $("ticks");
+  ticks.innerHTML = s.slots.map((c, i) => {
+    const label = i % 2 === 0 ? hhmm(c.start) : "";
+    return "<div>" + label + "</div>";
+  }).join("");
+
+  const grid = $("grid");
+  grid.innerHTML = s.slots.map((c) => {
+    const cls = ["cell", c.state === "FREE" ? "free"
+      : c.state === "MINE" ? "mine"
+      : c.state === "PENDING_OTHER" ? "pending" : "taken"];
+    if (hhmm(c.start).endsWith(":00")) cls.push("hour");
+    return '<div class="' + cls.join(" ") + '" data-start="' + c.start + '" title="' +
+      esc(c.label) + '"></div>';
+  }).join("");
+
+  grid.querySelectorAll(".cell").forEach((el) => {
+    el.addEventListener("click", () => onCellClick(el.dataset.start));
+  });
+
+  paintSelection();
+}
+
+function onCellClick(startStr) {
+  const s = state.schedule;
+  if (!s) return;
+  if (s.frozen) { toast("设备维护中，暂不可预约", true); return; }
+
+  const cell = s.slots.find((c) => c.start === startStr);
+  if (!cell) return;
+  if (cell.state !== "FREE" && cell.state !== "MINE") {
+    toast("这个时段已被占用", true);
+    return;
+  }
+  if (cell.state === "MINE") {
+    toast("你自己在这个时段已有预约");
+    return;
+  }
+
+  const stepMs = s.slotMinutes * 60000;
+  const t = new Date(startStr.replace(" ", "T")).getTime();
+
+  if (!state.selStart) {
+    state.selStart = startStr;
+    state.selEnd = isoDateTime(new Date(t + stepMs));
+    paintSelection();
+    return;
+  }
+
+  const selStartMs = new Date(state.selStart.replace(" ", "T")).getTime();
+  if (t <= selStartMs) {
+    // 点到起点之前：把这一格当成新的起点，交互上更符合直觉
+    state.selStart = startStr;
+    state.selEnd = isoDateTime(new Date(t + stepMs));
+    paintSelection();
+    return;
+  }
+
+  // 检查区间内是否全空闲（不允许跨过别人占用的格）
+  const from = Math.min(selStartMs, t);
+  const to = Math.max(t + stepMs, selStartMs + stepMs);
+  const blocked = s.slots.some((c) => {
+    const cs = new Date(c.start.replace(" ", "T")).getTime();
+    return cs >= from && cs < to && c.state !== "FREE";
+  });
+  if (blocked) {
+    toast("所选区间里包含已占用的时段", true);
+    return;
+  }
+  const maxCells = 8; // 4 小时 / 30 分钟
+  if ((to - from) / stepMs > maxCells) {
+    toast("单次最长 4 小时", true);
+    return;
+  }
+
+  state.selEnd = isoDateTime(new Date(t + stepMs));
+  paintSelection();
+}
+
+function paintSelection() {
+  const s = state.schedule;
+  if (!s) return;
+  const selStartMs = state.selStart ? new Date(state.selStart.replace(" ", "T")).getTime() : null;
+  const selEndMs = state.selEnd ? new Date(state.selEnd.replace(" ", "T")).getTime() : null;
+
+  $("grid").querySelectorAll(".cell").forEach((el) => {
+    const ms = new Date(el.dataset.start.replace(" ", "T")).getTime();
+    const inSel = selStartMs != null && ms >= selStartMs && ms < selEndMs;
+    el.classList.toggle("selected", inSel && el.classList.contains("free"));
+  });
+
+  const btn = $("btnBook");
+  if (state.selStart && state.selEnd) {
+    const a = hhmm(state.selStart), b = hhmm(state.selEnd);
+    const hours = (selEndMs - selStartMs) / 3600000;
+    $("chosenRange").textContent = a + " – " + b + "（" + hours + " 小时）";
+    $("bookHint").textContent = s.frozen
+      ? "设备维护中，无法提交"
+      : (s.bookings && s.bookings.length >= 0 && state.equipments.find(e => e.id === s.equipmentId)?.requiresApproval
+          ? "该设备需要管理员审批，提交后状态为「待审批」" : "提交后立即生效，请在开始后 15 分钟内签到");
+    btn.disabled = s.frozen;
+  } else {
+    $("chosenRange").textContent = "未选择时段";
+    $("bookHint").textContent = "提示：点击一个格子作为开始，再点后面的格子确定结束；单次最长 4 小时。";
+    btn.disabled = true;
+  }
+}
+
+async function submitBooking(ev) {
+  ev.preventDefault();
+  if (!state.selStart || !state.selEnd) return;
+  const purpose = $("purpose").value.trim();
+  if (!purpose) { toast("请填写实验用途", true); return; }
+
+  try {
+    const b = await api("POST", "/api/bookings", {
+      equipmentId: state.selectedEquipmentId,
+      start: state.selStart.replace(" ", "T"),
+      end: state.selEnd.replace(" ", "T"),
+      purpose,
+    });
+    toast(b.status === "PENDING" ? "已提交，等待管理员审批" : "预约成功，记得按时签到");
+    $("purpose").value = "";
+    state.selStart = null;
+    state.selEnd = null;
+    await Promise.all([loadSchedule(), loadMyBookings(), loadStats(), loadMe()]);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// ───────────── 我的预约 ─────────────
+async function loadMyBookings() {
+  const page = await api("GET", "/api/bookings/my?page=1&size=30");
+  $("mySub").textContent = "共 " + page.total + " 条";
+  const box = $("myList");
+  if (!page.items.length) {
+    box.innerHTML = '<div class="empty">还没有预约，去左边挑一个时段吧</div>';
+    return;
+  }
+  box.innerHTML = page.items.map((b) => {
+    const actions = [];
+    if (b.status === "APPROVED") {
+      actions.push('<button class="mini primary" data-act="check-in" data-id="' + b.id + '">签到</button>');
+      actions.push('<button class="mini danger" data-act="cancel" data-id="' + b.id + '">取消</button>');
+    } else if (b.status === "PENDING") {
+      actions.push('<button class="mini danger" data-act="cancel" data-id="' + b.id + '">取消</button>');
+    } else if (b.status === "CHECKED_IN") {
+      actions.push('<button class="mini primary" data-act="complete" data-id="' + b.id + '">用完，完成</button>');
+    }
+    return '<div class="booking">' +
+      '<div class="when">' + esc(b.startTime.slice(5, 16).replace("T", " ")) + " → " +
+        esc(b.endTime.slice(11, 16)) + '</div>' +
+      '<div class="what">' + esc(b.equipmentName) + '<small>' + esc(b.equipmentCode) + " · " + esc(b.location) + '</small></div>' +
+      '<div class="purpose" title="' + esc(b.purpose) + '">' + esc(b.purpose) + '</div>' +
+      '<span class="badge ' + b.status + '">' + esc(b.statusText) + '</span>' +
+      '<div>' + actions.join(" ") + '</div>' +
+      '</div>';
+  }).join("");
+
+  box.querySelectorAll("button[data-act]").forEach((el) => {
+    el.addEventListener("click", () => bookingAction(el.dataset.act, Number(el.dataset.id)));
+  });
+}
+
+async function bookingAction(act, id) {
+  const map = {
+    "check-in": { path: "/check-in", ok: "签到成功，设备开始计费（演示系统不计费）" },
+    "cancel": { path: "/cancel", ok: "已取消预约" },
+    "complete": { path: "/complete", ok: "已完成，信用分 +2" },
+  };
+  const item = map[act];
+  try {
+    await api("POST", "/api/bookings/" + id + item.path);
+    toast(item.ok);
+    await Promise.all([loadMyBookings(), loadSchedule(), loadStats(), loadMe()]);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// ───────────── 管理员 ─────────────
+async function loadPending() {
+  if (!state.me || state.me.role !== "ADMIN") return;
+  const page = await api("GET", "/api/admin/bookings/pending?page=1&size=20");
+  state.pending = page.items;
+  const box = $("pendingList");
+  if (!page.items.length) {
+    box.innerHTML = '<div class="empty">暂无待审批的预约</div>';
+  } else {
+    box.innerHTML = page.items.map((b) => '<div class="booking">' +
+      '<div class="when">' + esc(b.startTime.slice(5, 16).replace("T", " ")) + " → " + esc(b.endTime.slice(11, 16)) + '</div>' +
+      '<div class="what">' + esc(b.equipmentName) + '<small>' + esc(b.equipmentCode) + " · " + esc(b.ownerName) + '</small></div>' +
+      '<div class="purpose">' + esc(b.purpose) + '</div>' +
+      '<button class="mini primary" data-approve="' + b.id + '">通过</button>' +
+      '<button class="mini danger" data-reject="' + b.id + '">驳回</button>' +
+      '</div>').join("");
+    box.querySelectorAll("button[data-approve]").forEach((el) => {
+      el.addEventListener("click", () => adminAction("approve", Number(el.dataset.approve)));
+    });
+    box.querySelectorAll("button[data-reject]").forEach((el) => {
+      el.addEventListener("click", () => adminAction("reject", Number(el.dataset.reject)));
+    });
+  }
+
+  const eqBox = $("adminEquipList");
+  eqBox.innerHTML = state.equipments.map((e) => '<div class="booking">' +
+    '<div class="what">' + esc(e.name) + '<small>' + esc(e.code) + '</small></div>' +
+    '<span class="badge ' + (e.status === "FROZEN" ? "REJECTED" : "COMPLETED") + '">' + esc(e.statusText) + '</span>' +
+    '<div style="margin-left:auto">' +
+    '<button class="mini" data-freeze="' + e.id + '" data-next="' + (e.status === "FROZEN" ? "AVAILABLE" : "FROZEN") + '">' +
+    (e.status === "FROZEN" ? "恢复可预约" : "设为维护中") + '</button></div>' +
+    '</div>').join("");
+  eqBox.querySelectorAll("button[data-freeze]").forEach((el) => {
+    el.addEventListener("click", () => changeEquipmentStatus(Number(el.dataset.freeze), el.dataset.next));
+  });
+}
+
+async function adminAction(kind, id) {
+  try {
+    if (kind === "approve") {
+      await api("POST", "/api/admin/bookings/" + id + "/approve");
+      toast("已通过");
+    } else {
+      await api("POST", "/api/admin/bookings/" + id + "/reject", { reason: "设备档期冲突，请改约其他时段" });
+      toast("已驳回");
+    }
+    await Promise.all([loadPending(), loadSchedule(), loadStats()]);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function changeEquipmentStatus(id, next) {
+  try {
+    await api("POST", "/api/admin/equipments/" + id + "/status", { status: next });
+    toast(next === "FROZEN" ? "已设为维护中" : "已恢复可预约");
+    await Promise.all([loadEquipments(), loadSchedule(), loadStats()]);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// ───────────── 统计与信用分 ─────────────
+async function loadStats() {
+  const s = await api("GET", "/api/stats");
+  $("statsBar").innerHTML = [
+    ["设备", s.equipmentCount + " 台（维护 " + s.frozenCount + "）"],
+    ["今日预约", s.todayBookings + " 条"],
+    ["本周使用率", s.utilizationPercent + "%"],
+    ["待审批", s.pendingApprovals + " 条"],
+    ["爽约", s.noShowCount + " 次"],
+    ["平均信用分", s.averageCredit],
+  ].map(([k, v]) => '<div class="stat"><b>' + esc(v) + '</b><span>' + esc(k) + '</span></div>').join("");
+}
+
+async function loadMe() {
+  const me = await api("GET", "/api/auth/me");
+  state.me = Object.assign({}, state.me, me);
+  renderUser();
+}
+
+// ───────────── 启动 ─────────────
+async function boot() {
+  const today = new Date();
+  if (!state.date) state.date = isoDate(today);
+  $("datePicker").value = state.date;
+
+  await loadEquipments();
+  if (!state.selectedEquipmentId && state.equipments.length) {
+    state.selectedEquipmentId = state.equipments[0].id;
+    renderEquipments();
+  }
+  await Promise.all([loadSchedule(), loadMyBookings(), loadStats(), loadPending()]);
+}
+
+$("loginForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    await doLogin($("username").value.trim(), $("password").value);
+  } catch (e) {
+    toast(e.message, true);
+  }
+});
+
+$("btnLogout").addEventListener("click", async () => {
+  try { await api("POST", "/api/auth/logout"); } catch (e) { /* 忽略 */ }
+  localStorage.removeItem("lab_token");
+  state.token = "";
+  state.me = null;
+  location.reload();
+});
+
+$("btnReload").addEventListener("click", () => { boot().catch((e) => toast(e.message, true)); });
+$("bookForm").addEventListener("submit", submitBooking);
+
+$("datePicker").addEventListener("change", async () => {
+  state.date = $("datePicker").value;
+  state.selStart = null;
+  state.selEnd = null;
+  await loadSchedule();
+});
+$("btnToday").addEventListener("click", async () => {
+  state.date = isoDate(new Date());
+  $("datePicker").value = state.date;
+  await loadSchedule();
+});
+$("btnTomorrow").addEventListener("click", async () => {
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  state.date = isoDate(d);
+  $("datePicker").value = state.date;
+  await loadSchedule();
+});
+
+(async function start() {
+  if (!state.token) return;
+  try {
+    const me = await api("GET", "/api/auth/me");
+    state.me = me;
+    $("loginMask").style.display = "none";
+    renderUser();
+    await boot();
+  } catch (e) {
+    localStorage.removeItem("lab_token");
+    state.token = "";
+  }
+})();
+</script>
+</body>
+</html>

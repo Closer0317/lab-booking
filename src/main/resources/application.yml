@@ -1,0 +1,53 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: lab-booking
+  datasource:
+    # 文件版 H2：重启不丢数据，又不用装数据库。换成 MySQL 只需要改这一段 url/driver/username。
+    url: jdbc:h2:file:./data/db/lab;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+lab:
+  # 时间被切成多少个格：30 分钟一格，预约必须整格对齐
+  slot-minutes: 30
+  # 工作时段（闭区间取整点，最后可预约时段到 close-hour）
+  open-hour: 8
+  close-hour: 22
+  # 单次预约最多几小时 / 最多提前几天
+  max-hours-per-booking: 4
+  max-advance-days: 14
+  # 签到宽限：开始后这么多分钟内允许签到，超时由定时任务判爽约
+  check-in-grace-minutes: 15
+  # 每 5 分钟扫一次"该到未到"的预约
+  no-show-sweep-cron: "0 */5 * * * *"
+  credit:
+    initial: 100
+    min-to-book: 60
+    no-show-penalty: 10
+    late-cancel-penalty: 3
+    late-cancel-window-hours: 2
+    complete-reward: 2
+  token-ttl-minutes: 120
+
+logging:
+  level:
+    com.example.lab: INFO
+    org.hibernate.SQL: WARN

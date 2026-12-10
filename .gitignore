@@ -1,0 +1,15 @@
+target/
+data/
+*.log
+run.log
+run.err.log
+
+scripts/tmp/
+scripts/chrome-profile/
+docs/screenshot-lab.png
+
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
